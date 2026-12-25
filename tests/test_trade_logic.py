@@ -1,37 +1,41 @@
-import trade_data
-from trade_logic import buy, sell, add_bought, expensive_goods
+import pytest
+from models import Ship
 
 
+# Старые шесть сценариев ЛР5, теперь через методы объекта.
 def test_buy():
-    cargo = {}
-    assert buy(cargo, "руда", 3)
-    assert cargo == {"руда": 3}
+    ship = Ship()
+    # Проверяем и результат метода, и изменение состояния объекта.
+    assert ship.buy("руда", 3) == 270
+    assert ship.cargo == {"руда": 3}
 
 
 def test_sell():
-    cargo = {"топливо": 2}
-    assert sell(cargo, "топливо")
-    assert cargo == {"топливо": 1}
+    ship = Ship(cargo={"топливо": 2})
+    assert ship.sell("топливо") == 40
+    assert ship.cargo == {"топливо": 1}
 
 
 def test_add_bought():
-    bought = set()
-    assert add_bought(bought, "золото")
-    assert bought == {"золото"}
+    ship = Ship(credits=5000)
+    ship.buy("золото", 1)
+    assert ship.bought == {"золото"}
 
 
 def test_expensive_goods():
-    assert expensive_goods(trade_data.PRICES) == ["золото"]
+    assert Ship().expensive_goods() == ["золото"]
 
 
 def test_buy_unknown_good():
-    cargo = {}
-    assert not buy(cargo, "алмазы", 2)
-    assert cargo == {}
+    ship = Ship()
+    # Тест успешен, если неверная операция вызывает ValueError.
+    with pytest.raises(ValueError):
+        ship.buy("алмазы", 2)
+    assert ship.cargo == {}
 
 
 def test_sell_empty_cargo():
-    cargo = {}
-    assert not sell(cargo, "руда")
-    assert cargo == {}
-
+    ship = Ship()
+    with pytest.raises(ValueError):
+        ship.sell("руда")
+    assert ship.cargo == {}

@@ -1,43 +1,67 @@
 import json
-
 import pytest
-from storage import load_trader, save_trader
+from models import Ship
+from storage import Storage
 
 
-# parametrize запускает одну функцию для каждого из трёх словарей state.
+# Один тест сохранения и загрузки запускается для разных словарей состояния.
 @pytest.mark.parametrize("state", [
     {"credits": 1000, "fuel": 100, "cargo": {}, "planet": "земля", "bought": []},
     {"credits": 730, "fuel": 80, "cargo": {"руда": 3}, "planet": "марс", "bought": ["руда"]},
     {"credits": 0, "fuel": 0, "cargo": {"топливо": 2, "кристаллы": 1}, "planet": "венера"},
 ])
-# tmp_path — фикстура pytest, создающая отдельную временную папку для каждого теста.
 def test_save_load(tmp_path, state):
-    # У объекта Path оператор / соединяет части пути, а не делит числа.
-    path = tmp_path / "trader.json"
-    save_trader(path, state)
-    # assert проверяет, что после записи и чтения словарь совпал с исходным.
-    assert load_trader(path) == state
+    # tmp_path — временная папка от pytest; / соединяет части пути.
+    storage = Storage(tmp_path / "trader.json")
+    storage.save(state)
+    assert storage.load() == state
 
 
 def test_invalid_json(tmp_path):
     path = tmp_path / "trader.json"
-    # write_text() записывает заведомо неправильный JSON во временный файл.
     path.write_text("{broken", encoding="utf-8")
-    # Тест пройдёт, если внутри with возникнет именно ожидаемое исключение.
+    # Проверяем именно ошибку разбора некорректного JSON.
     with pytest.raises(json.JSONDecodeError):
-        load_trader(path)
+        Storage(path).load()
 
 
 def test_missing_file(tmp_path):
-    # Файл не создавали: проверяем ошибку при чтении отсутствующего файла.
     with pytest.raises(FileNotFoundError):
-        load_trader(tmp_path / "trader.json")
+        Storage(tmp_path / "trader.json").load()
 
 
 def test_missing_fields(tmp_path):
     path = tmp_path / "trader.json"
-    # JSON синтаксически правильный, но не содержит всех обязательных ключей.
     path.write_text('{"credits": 100}', encoding="utf-8")
-    # Проверяем, что load_trader отклоняет неполное сохранение.
     with pytest.raises(ValueError):
-        load_trader(path)
+        Storage(path).load()
+
+
+@pytest.mark.parametrize("key, value", [
+    ("credits", -1),
+    ("fuel", -1),
+    ("cargo", {"руда": -1}),
+    ("cargo", {"руда": 11}),
+    ("cargo", {"алмазы": 1}),
+    ("planet", "сатурн"),
+    ("bought", "руда"),
+    ("cargo", None),
+])
+def test_invalid_state(tmp_path, key, value):
+    path = tmp_path / "trader.json"
+    state = Ship().to_state()
+    state[key] = value
+    # dumps возвращает строку JSON, а write_text записывает её в файл.
+    path.write_text(json.dumps(state), encoding="utf-8")
+    with pytest.raises(ValueError):
+        Storage(path).load()
+
+
+def test_invalid_save_preserves_previous_file(tmp_path):
+    storage = Storage(tmp_path / "trader.json")
+    state = Ship().to_state()
+    storage.save(state)
+    with pytest.raises(ValueError):
+        # ** распаковывает словарь в новый словарь, затем credits заменяется на -1.
+        storage.save({**state, "credits": -1})
+    assert storage.load() == state
